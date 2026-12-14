@@ -663,6 +663,264 @@ function Progress() {
   );
 }
 
+function Practice({ id }) {
+  const [data, setData] = useState(null);
+  const [answers, setAnswers] = useState({});
+  const [error, setError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setData(null);
+    setError(null);
+    setAnswers({});
+
+    if (!id) {
+      setError(new Error('This practice link does not contain a session ID.'));
+      return () => { active = false; };
+    }
+
+    api('GET', `${ME}/practice/${id}`)
+      .then((result) => { if (active) setData(result); })
+      .catch((err) => { if (active) setError(err); });
+
+    return () => { active = false; };
+  }, [id, reload]);
+
+  function questionText(value) {
+    if (typeof value === 'string') return value;
+    if (!Array.isArray(value)) return '';
+    return value.map((segment) => {
+      if (typeof segment === 'string') return segment;
+      return segment?.text || segment?.notice || '';
+    }).join('');
+  }
+
+  function updateOptionAnswer(question, key) {
+    setAnswers((previous) => {
+      const existing = previous[question.questionId]?.selected || [];
+      const selected = question.type === 'MSQ'
+        ? existing.includes(key)
+          ? existing.filter((item) => item !== key)
+          : [...existing, key]
+        : [key];
+
+      return {
+        ...previous,
+        [question.questionId]: { selected },
+      };
+    });
+  }
+
+  function updateSelfReport(questionId, reportedCorrect) {
+    setAnswers((previous) => ({
+      ...previous,
+      [questionId]: { reportedCorrect },
+    }));
+  }
+
+  async function submit() {
+    setError(null);
+
+    const responses = (data?.questions || []).flatMap((question) => {
+      const answer = answers[question.questionId];
+      if (!answer) return [];
+
+      if (question.grading === 'auto-unofficial-key') {
+        return answer.selected?.length
+          ? [{ questionId: question.questionId, selected: answer.selected }]
+          : [];
+      }
+
+      return typeof answer.reportedCorrect === 'boolean'
+        ? [{ questionId: question.questionId, reportedCorrect: answer.reportedCorrect }]
+        : [];
+    });
+
+    if (!responses.length) {
+      setError(new Error('Answer at least one question before submitting.'));
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await api(
+        'POST',
+        `${ME}/practice/${id}/submit`,
+        { responses },
+        crypto.randomUUID()
+      );
+      setData(result.session || result.practice || result.reassessment || result);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (error && !data) {
+    return (
+      <div className="screen">
+        <ErrorBox error={error} />
+        <button className="button secondary" onClick={() => setReload((value) => value + 1)}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (!data) return <Loading />;
+
+  const questions = data.questions || [];
+  const isOpen = data.status === 'OPEN';
+
+  if (data.status === 'COMPLETED') {
+    return (
+      <div className="screen practice-screen">
+        <div className="results-hero">
+          <p className="eyebrow">PRACTICE COMPLETE</p>
+          <h1>{data.label || 'Practice session'}</h1>
+          <h2>
+            {data.result
+              ? `${data.result.correct} / ${data.result.total} correct`
+              : 'Your answers have been recorded.'}
+          </h2>
+          {data.result && (
+            <p>Score: {data.result.score} / {data.result.maxScore}</p>
+          )}
+        </div>
+        <a className="button primary" href="#/progress">
+          Back to Practice <span>→</span>
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="screen practice-screen">
+      <div className="practice-header">
+        <div>
+          <p className="eyebrow">ADAPTIVE PRACTICE</p>
+          <h1>{data.label || 'Practice session'}</h1>
+          <p>{questions.length} questions · {data.status || 'Session'}</p>
+        </div>
+      </div>
+
+      {data.notices?.answerKey && (
+        <div className="notice caution">
+          <span>NOTICE</span>
+          {data.notices.answerKey}
+        </div>
+      )}
+
+      {error && <ErrorBox error={error} />}
+
+      {questions.length ? (
+        <div className="question-stream">
+          {questions.map((question, index) => {
+            const answer = answers[question.questionId] || {};
+            const selected = answer.selected || [];
+            const options = question.options || [];
+
+            return (
+              <article className="question-panel" key={question.questionId}>
+                <div className="question-meta">
+                  <span>QUESTION {index + 1}</span>
+                  <b>{question.type || 'Question'} · {question.marks ?? '—'} marks</b>
+                </div>
+
+                {(question.paperId || question.examDate || question.number) && (
+                  <p className="muted">
+                    {[question.paperId, question.examDate, question.number ? `Q${question.number}` : null]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+
+                {question.groupStem && (
+                  <p>{questionText(question.groupStem)}</p>
+                )}
+
+                <h2>{questionText(question.stem) || question.textComplete || 'Question text unavailable.'}</h2>
+
+                {question.needsFigure && (
+                  <p className="notice caution">This question refers to a figure from the source paper.</p>
+                )}
+
+                {question.missing ? (
+                  <p className="muted">Question content is unavailable.</p>
+                ) : question.grading === 'auto-unofficial-key' ? (
+                  options.length ? (
+                    <div className="options">
+                      {options.map((option) => (
+                        <button
+                          type="button"
+                          key={option.key}
+                          className={selected.includes(option.key) ? 'selected' : ''}
+                          onClick={() => updateOptionAnswer(question, option.key)}
+                          disabled={!isOpen || submitting}
+                        >
+                          <b>{option.key}</b>
+                          <span>{questionText(option.segments) || option.text || ''}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="muted">Answer choices are unavailable for this question.</p>
+                  )
+                ) : (
+                  <div className="options">
+                    <button
+                      type="button"
+                      className={answer.reportedCorrect === true ? 'selected' : ''}
+                      onClick={() => updateSelfReport(question.questionId, true)}
+                      disabled={!isOpen || submitting}
+                    >
+                      I answered correctly
+                    </button>
+                    <button
+                      type="button"
+                      className={answer.reportedCorrect === false ? 'selected' : ''}
+                      onClick={() => updateSelfReport(question.questionId, false)}
+                      disabled={!isOpen || submitting}
+                    >
+                      I need to review this
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <h2>No questions are available in this session.</h2>
+          <p>Return to Practice and start a new session.</p>
+        </div>
+      )}
+
+      {isOpen && questions.length > 0 && (
+        <div className="submit-bar">
+          <button
+            className="button primary"
+            onClick={submit}
+            disabled={submitting}
+          >
+            {submitting ? 'Submitting…' : 'Submit practice'}
+          </button>
+        </div>
+      )}
+
+      {!isOpen && (
+        <div className="notice caution">
+          This practice session is no longer open.
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Reassessment({ id }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -952,11 +1210,21 @@ function Weaknesses() {
 export default function App() {
   const [hash, setHash] = useState(window.location.hash || '#/welcome');
   const [student, setStudent] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
   useEffect(() => {
     if (!window.location.hash) window.history.replaceState(null, '', '#/welcome');
     const onHash = () => setHash(window.location.hash || '#/welcome');
     window.addEventListener('hashchange', onHash);
-    fetch(`${API}/auth/me`, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then((r) => r.ok ? r.json() : null).then((data) => { if (data) { window.__csrf = data.csrfToken; setStudent(data.student); } }).catch(() => {});
+    fetch(`${API}/auth/me`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (data) {
+          window.__csrf = data.csrfToken;
+          setStudent(data.student);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setAuthChecked(true));
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
@@ -969,13 +1237,16 @@ export default function App() {
   const page = route?.[1] || 'welcome';
   const id = route?.[2];
   const protectedPage = !['welcome', 'login', 'password', 'studio', 'map'].includes(page);
-  if (protectedPage && !student) {
+  const needsLogin = protectedPage && authChecked && !student;
+  if (needsLogin && window.location.hash !== '#/login') {
     window.location.hash = '#/login';
   }
   if (page !== 'password' && student?.mustChangePassword) window.location.hash = '#/password';
 
   let content;
-  if (page === 'welcome') content = <Landing />;
+  if (protectedPage && !authChecked) content = <Loading />;
+  else if (needsLogin) content = <Loading />;
+  else if (page === 'welcome') content = <Landing />;
   else if (page === 'login') content = <Login onLogin={setStudent} />;
   else if (page === 'password') content = <Password student={student} onUpdate={setStudent} />;
   else if (page === 'dashboard') content = <Dashboard />;

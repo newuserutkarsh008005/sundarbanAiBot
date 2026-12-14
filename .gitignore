@@ -22,3 +22,6 @@ dist/
 
 # Source papers and all derived extraction/review artifacts (copyrighted third-party material; personal download watermark)
 academic-data/
+
+# Private student invitation list
+invites.txt
