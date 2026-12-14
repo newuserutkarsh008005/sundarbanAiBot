@@ -1,0 +1,11 @@
+{
+ "id": "synthetic-baseline-v1",
+ "frozenAt": "2026-01-01T00:00:00Z",
+ "files": {
+  "baseline.json": "b7f435872918dc2592dcd64b41d610c1db41419fb7d91f535c6f1ae6d745a73f",
+  "questions.jsonl": "e238b067305559df32362c8c0adcb9b1299db49a609d6c52e2b462d925829f74"
+ },
+ "source": {
+  "generator": "build_fixture.py"
+ }
+}

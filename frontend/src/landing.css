@@ -1,0 +1,193 @@
+/* First-load academic intelligence experience */
+.landing .hero {
+  isolation: isolate;
+  overflow: hidden;
+}
+.landing .hero::before {
+  content: "";
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  right: 5%;
+  top: 8%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(84,123,255,.16), rgba(145,102,255,.05) 38%, transparent 68%);
+  filter: blur(10px);
+  z-index: -1;
+}
+.landing .hero-grid {
+  background-image:
+    linear-gradient(rgba(54,217,255,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(54,217,255,.035) 1px, transparent 1px);
+  mask-image: linear-gradient(90deg, transparent 5%, #000 70%, #000);
+}
+.landing .hero-content {
+  z-index: 3;
+}
+.landing .hero-kicker {
+  border: 1px solid rgba(54,217,255,.18);
+  background: rgba(54,217,255,.025);
+  padding: 9px 12px;
+  width: fit-content;
+}
+.landing .hero-title {
+  max-width: 760px;
+  text-wrap: balance;
+  letter-spacing: -.055em;
+  text-shadow: 0 18px 70px rgba(0,0,0,.38);
+}
+.landing .hero-title em {
+  background: linear-gradient(120deg, #36d9ff 10%, #8b80ff 72%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.landing .hero-content h2 {
+  color: #d4ddef;
+  max-width: 650px;
+}
+.landing .hero-copy {
+  max-width: 590px;
+}
+.landing .hero-actions .primary,
+.landing .landing-cta .primary {
+  box-shadow: 0 14px 45px rgba(84,123,255,.18);
+}
+.hero-proof {
+  display: flex;
+  gap: 0;
+  margin-top: 38px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  width: min(570px, 100%);
+}
+.hero-proof div {
+  display: grid;
+  gap: 2px;
+  padding: 14px 28px 14px 0;
+  min-width: 155px;
+  border-right: 1px solid var(--line);
+  margin-right: 28px;
+}
+.hero-proof div:last-child {
+  border-right: 0;
+  margin-right: 0;
+}
+.hero-proof strong {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 20px;
+  color: #fff;
+}
+.hero-proof span {
+  font: 500 9px 'DM Mono', monospace;
+  color: var(--muted);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.landing .neural-shell {
+  right: 2.5vw;
+  filter: drop-shadow(0 30px 80px rgba(84,123,255,.12));
+}
+.hero-hud {
+  position: absolute;
+  left: 18%;
+  bottom: 17%;
+  z-index: 4;
+  width: 210px;
+  padding: 15px 16px;
+  border: 1px solid rgba(54,217,255,.22);
+  background: rgba(7,11,22,.78);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 60px rgba(0,0,0,.28);
+}
+.hero-hud p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  color: var(--cyan);
+  font: 500 8px 'DM Mono', monospace;
+  letter-spacing: .18em;
+}
+.hero-hud p i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 12px var(--cyan);
+}
+.hero-hud strong {
+  display: block;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 15px;
+}
+.hero-hud span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font: 500 9px 'DM Mono', monospace;
+}
+.landing .pipeline {
+  background:
+    radial-gradient(circle at 50% 20%, rgba(84,123,255,.07), transparent 28%),
+    #080c18;
+}
+.landing .section-heading h2 {
+  max-width: 710px;
+}
+.landing .pipeline-stage {
+  transition: border-color .3s ease, background .3s ease, transform .3s ease;
+}
+.landing .pipeline-stage:hover {
+  border-color: rgba(54,217,255,.32);
+  background: rgba(54,217,255,.018);
+  transform: translateX(6px);
+}
+.landing .landing-cta {
+  min-height: 470px;
+  background:
+    linear-gradient(135deg, rgba(84,123,255,.12), transparent 45%),
+    radial-gradient(circle at 76% 50%, rgba(145,102,255,.12), transparent 25%);
+}
+.landing .landing-cta h2 {
+  max-width: 760px;
+  text-wrap: balance;
+}
+
+@media (max-width: 800px) {
+  .landing .hero::before {
+    width: 380px;
+    height: 380px;
+    right: -180px;
+  }
+  .hero-proof {
+    margin-top: 28px;
+  }
+  .hero-proof div {
+    min-width: 0;
+    flex: 1;
+    padding-right: 12px;
+    margin-right: 12px;
+  }
+  .hero-proof strong { font-size: 17px; }
+  .landing .neural-shell {
+    right: -220px;
+    bottom: -95px;
+  }
+  .hero-hud {
+    left: 25%;
+    bottom: 22%;
+  }
+}
+
+@media (max-width: 520px) {
+  .hero-proof div {
+    padding: 11px 8px 11px 0;
+  }
+  .hero-proof span {
+    font-size: 7px;
+  }
+  .hero-hud {
+    display: none;
+  }
+}

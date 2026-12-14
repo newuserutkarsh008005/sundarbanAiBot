@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "subjectCode": "DBMS",
+  "assessmentCode": "QUIZ_1",
+  "paper": {
+    "academicYear": "2025-26",
+    "examDate": "2025-09-15",
+    "title": "Quiz 1",
+    "totalMarks": 10,
+    "durationMinutes": 30,
+    "metadata": { "note": "ILLUSTRATIVE EXAMPLE ONLY — not a real historical paper. Do not ingest." }
+  },
+  "source": { "filename": "paper.example.json" },
+  "sections": [
+    {
+      "label": "A",
+      "title": "Objective",
+      "questions": [
+        {
+          "number": "1",
+          "type": "MCQ",
+          "stem": "Which normal form removes partial dependencies?",
+          "marks": 2,
+          "options": [
+            { "key": "A", "text": "1NF" },
+            { "key": "B", "text": "2NF" },
+            { "key": "C", "text": "3NF" },
+            { "key": "D", "text": "BCNF" }
+          ],
+          "answer": { "keys": ["B"] },
+          "topics": ["normal-forms"]
+        },
+        {
+          "number": "2",
+          "type": "TRUE_FALSE",
+          "stem": "Every candidate key is a super key.",
+          "marks": 2,
+          "answer": { "value": true },
+          "topics": ["keys"]
+        }
+      ]
+    },
+    {
+      "label": "B",
+      "title": "Answer any one",
+      "requiredAttempts": 1,
+      "questions": [
+        {
+          "number": "3",
+          "type": "DESCRIPTIVE",
+          "stem": "Consider R(A, B, C, D) with FDs A → B and B → C.",
+          "marks": 6,
+          "subQuestions": [
+            {
+              "number": "3(a)",
+              "type": "DESCRIPTIVE",
+              "stem": "Find all candidate keys.",
+              "marks": 3,
+              "topics": [
+                { "slug": "keys", "weight": 0.5 },
+                { "slug": "functional-dependencies", "weight": 0.5 }
+              ]
+            },
+            {
+              "number": "3(b)",
+              "type": "DESCRIPTIVE",
+              "stem": "Decompose R into 3NF.",
+              "marks": 3,
+              "topics": ["normal-forms"]
+            }
+          ]
+        },
+        {
+          "number": "4",
+          "type": "DESCRIPTIVE",
+          "stem": "Write an SQL query returning each department with its highest salary.",
+          "marks": 6,
+          "topics": ["sql"]
+        }
+      ]
+    }
+  ]
+}

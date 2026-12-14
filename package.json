@@ -1,0 +1,53 @@
+{
+  "name": "academic-intelligence-backend",
+  "version": "0.1.0",
+  "description": "Backend for the Predictive Academic Intelligence System: historical paper ingestion, topic forecasting and weighted mock exams.",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "dev:frontend": "vite --config frontend/vite.config.js frontend",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "build": "npm run build:frontend && prisma generate",
+    "build:frontend": "vite build --config frontend/vite.config.js frontend",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:validate:offline": "DATABASE_URL=${DATABASE_URL:-postgresql://offline.invalid/validate} DIRECT_URL=${DIRECT_URL:-postgresql://offline.invalid/validate} prisma validate",
+    "db:migrate:status": "prisma migrate status",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "catalog:import": "node scripts/catalog-import.js",
+    "neon:verify": "node scripts/neon-verify-branch.js",
+    "test:python": "python3 -I -m unittest discover -s tests/python",
+    "test:integration": "node --test --test-concurrency=1 \"tests/integration/**/*.itest.js\"",
+    "students:provision": "node scripts/students-provision.js",
+    "test:students": "node --test --test-concurrency=1 \"tests/integration-students/**/*.itest.js\"",
+    "test:ui": "node --test --test-concurrency=1 \"tests/e2e-ui/**/*.itest.js\""
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@xyflow/react": "^13.1.0",
+    "argon2": "^0.45.3",
+    "express": "^5.3.0",
+    "framer-motion": "^15.0.2",
+    "gsap": "^3.15.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "^1.66.0",
+    "prisma": "6.19.3",
+    "vite": "^8.4.2"
+  }
+}

@@ -1,0 +1,571 @@
+// Predictive Academic Intelligence System — core relational schema (Milestone 2).
+// pgvector / embeddings are intentionally NOT included; they arrive in the RAG milestone.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Neon pooled URL (application runtime)
+  directUrl = env("DIRECT_URL")   // Neon direct URL (Prisma CLI / migrations)
+}
+
+// ─────────────── Enums ───────────────
+
+enum AssessmentKind {
+  QUIZ
+  MIDTERM
+  ENDTERM
+  ASSIGNMENT
+  OTHER
+}
+
+enum QuestionType {
+  MCQ
+  MSQ
+  NAT
+  DESCRIPTIVE
+  TRUE_FALSE
+  FILL_IN_BLANK
+  MATCH
+  OTHER
+}
+
+enum DatePrecision {
+  DAY
+  MONTH
+  YEAR
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum TopicMappingSource {
+  SOURCE_FILE
+  MANUAL
+  MODEL
+}
+
+enum IngestionStatus {
+  RECEIVED
+  PROCESSING
+  SUCCEEDED // new paper stored (may carry REPEATED_CONTENT warnings)
+  DUPLICATE // identical re-upload: job recorded, no paper/section/question/topic rows created
+  FAILED    // validation error or identity conflict
+}
+
+// ─────────────── Catalogue ───────────────
+
+model Subject {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  code        String   @unique @db.VarChar(32)
+  name        String   @db.VarChar(200)
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assessmentTypes AssessmentType[]
+  topics          SyllabusTopic[]
+
+  @@map("subjects")
+}
+
+model AssessmentType {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  subjectId String         @map("subject_id") @db.Uuid
+  code      String         @db.VarChar(32)
+  name      String         @db.VarChar(100)
+  kind      AssessmentKind
+  sequence  Int?
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  subject       Subject         @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  papers        QuestionPaper[]
+  ingestionJobs IngestionJob[]
+
+  @@unique([subjectId, code])
+  @@map("assessment_types")
+}
+
+model SyllabusTopic {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  subjectId   String   @map("subject_id") @db.Uuid
+  parentId    String?  @map("parent_id") @db.Uuid
+  slug        String   @db.VarChar(100)
+  name        String   @db.VarChar(200)
+  description String?
+  position    Int      @default(0)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  subject   Subject         @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  parent    SyllabusTopic?  @relation("TopicHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children  SyllabusTopic[] @relation("TopicHierarchy")
+  questions QuestionTopic[]
+
+  @@unique([subjectId, slug])
+  @@index([parentId])
+  @@map("syllabus_topics")
+}
+
+// ─────────────── Historical papers ───────────────
+
+model QuestionPaper {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  assessmentTypeId   String        @map("assessment_type_id") @db.Uuid
+  ingestionJobId     String        @unique @map("ingestion_job_id") @db.Uuid
+  academicYear       String        @map("academic_year") @db.VarChar(9)
+  term               String        @default("regular") @db.VarChar(30)
+  variant            String        @default("main") @db.VarChar(50)
+  examDate           DateTime      @map("exam_date") @db.Date
+  examDatePrecision  DatePrecision @default(DAY) @map("exam_date_precision")
+  title              String?       @db.VarChar(300)
+  totalMarks         Decimal       @map("total_marks") @db.Decimal(7, 2)
+  durationMinutes    Int?          @map("duration_minutes")
+  instructions       String?
+  contentFingerprint String        @map("content_fingerprint") @db.VarChar(80)
+  metadata           Json?
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assessmentType AssessmentType @relation(fields: [assessmentTypeId], references: [id], onDelete: Restrict)
+  ingestionJob   IngestionJob   @relation(fields: [ingestionJobId], references: [id], onDelete: Restrict)
+  sections       PaperSection[]
+  questions      Question[]
+
+  @@unique([assessmentTypeId, academicYear, term, variant], map: "question_papers_identity_key")
+  @@index([assessmentTypeId, examDate])
+  @@index([contentFingerprint])
+  @@map("question_papers")
+}
+
+model PaperSection {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  paperId          String  @map("paper_id") @db.Uuid
+  label            String  @db.VarChar(20)
+  title            String? @db.VarChar(200)
+  instructions     String?
+  position         Int
+  requiredAttempts Int?    @map("required_attempts")
+
+  paper     QuestionPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  questions Question[]
+
+  @@unique([paperId, position])
+  @@unique([paperId, id]) // target of questions' composite (paper_id, section_id) FK
+  @@map("paper_sections")
+}
+
+model Question {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  paperId       String       @map("paper_id") @db.Uuid
+  sectionId     String?      @map("section_id") @db.Uuid
+  parentId      String?      @map("parent_id") @db.Uuid
+  position      Int
+  number        String       @db.VarChar(20)
+  type          QuestionType
+  stem          String
+  marks         Decimal      @db.Decimal(6, 2)
+  negativeMarks Decimal      @default(0) @map("negative_marks") @db.Decimal(6, 2)
+  options       Json?
+  answer        Json?
+  explanation   String?
+  difficulty    Difficulty?
+  contentHash   String       @map("content_hash") @db.VarChar(80)
+  metadata      Json?
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Composite FKs: the section and the parent question must belong to the same
+  // paper as this question. When sectionId/parentId is NULL the FK is not checked.
+  // Clear them with `sectionId: null` / `parentId: null` (scalar updates), never a
+  // nested `disconnect`, which would also try to null paperId.
+  paper        QuestionPaper   @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  section      PaperSection?   @relation(fields: [paperId, sectionId], references: [paperId, id], onDelete: NoAction)
+  parent       Question?       @relation("SubQuestions", fields: [paperId, parentId], references: [paperId, id], onDelete: Cascade)
+  subQuestions Question[]      @relation("SubQuestions")
+  topics       QuestionTopic[]
+
+  @@unique([paperId, position])
+  @@unique([paperId, id]) // target of the composite (paper_id, parent_id) self-FK
+  @@index([sectionId])
+  @@index([parentId])
+  @@index([contentHash])
+  @@map("questions")
+}
+
+model QuestionTopic {
+  questionId String             @map("question_id") @db.Uuid
+  topicId    String             @map("topic_id") @db.Uuid
+  weight     Decimal            @default(1) @db.Decimal(4, 3)
+  source     TopicMappingSource @default(SOURCE_FILE)
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  question Question      @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  topic    SyllabusTopic @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@id([questionId, topicId])
+  @@index([topicId])
+  @@map("question_topics")
+}
+
+// ─────────────── Ingestion ───────────────
+
+model IngestionJob {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  assessmentTypeId   String?         @map("assessment_type_id") @db.Uuid
+  status             IngestionStatus @default(RECEIVED)
+  sourceFilename     String?         @map("source_filename") @db.VarChar(255)
+  requestId          String?         @map("request_id") @db.VarChar(128)
+  rawPayload         Json            @map("raw_payload")
+  contentFingerprint String?         @map("content_fingerprint") @db.VarChar(80)
+  errors             Json?
+  summary            Json?
+  startedAt          DateTime?       @map("started_at") @db.Timestamptz(3)
+  finishedAt         DateTime?       @map("finished_at") @db.Timestamptz(3)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assessmentType AssessmentType? @relation(fields: [assessmentTypeId], references: [id], onDelete: SetNull)
+  paper          QuestionPaper?
+
+  @@index([status, createdAt])
+  @@index([assessmentTypeId, createdAt])
+  @@index([contentFingerprint])
+  @@map("ingestion_jobs")
+}
+
+// ─────────────── Student auth & persistent learning (step 1: schema only) ───────────────
+// Source of truth: docs/architecture/student-auth-persistence-proposal.md §2.2 (D1–D15 approved).
+// Not yet migrated. The following are NOT expressible in Prisma and must be hand-added to the
+// future migration (see docs/architecture/proposed-migration-student-learning.review.sql):
+//   • CHECKs: normalised/email-shaped institutional_email; password_hash LIKE '$argon2id$%';
+//     failed_login_count >= 0; session expiry/revoke consistency; submission phase ⇔ reassessment;
+//     attempt fraction/marks ranges; practice item has exactly one target; reassessment
+//     non-empty question set and lifecycle columns.
+//   • Partial unique index: reassessments (student_id, concept_key) WHERE status <> 'ARCHIVED'.
+//   • Triggers: append-only (attempts, submissions, activity, generated items); same-owner checks
+//     (attempt ↔ submission, submission ↔ reassessment/practice session); reassessment lifecycle.
+// Concept/question/resource keys are plain text (D4): taxonomy and mappings stay in files, PROPOSED.
+// No relations are added to the existing models above.
+
+enum SessionRevokeReason {
+  LOGOUT
+  PASSWORD_CHANGED
+  ADMIN_REVOKED
+  ACCOUNT_DEACTIVATED
+  ROTATED
+}
+
+enum AttemptPhase {
+  PRACTICE
+  REASSESSMENT
+}
+
+enum PracticeSessionStatus {
+  OPEN
+  COMPLETED
+  ABANDONED
+}
+
+enum ReassessmentStatus {
+  PENDING
+  COMPLETED
+  ARCHIVED
+}
+
+enum ReassessmentOutcome {
+  PASSED
+  NOT_YET
+}
+
+enum GeneratedItemSource {
+  AI_GENERATED
+  AUTHORED
+}
+
+enum GeneratedItemType {
+  MCQ
+  MSQ
+}
+
+enum ResourceAction {
+  VIEWED
+  OPENED_EXTERNAL
+  MARKED_DONE
+}
+
+enum StudentActivityType {
+  LOGIN_SUCCEEDED
+  LOGIN_FAILED
+  LOGOUT
+  PASSWORD_CHANGED
+  SESSION_REVOKED
+  ACCOUNT_LOCKED
+  ATTEMPTS_SUBMITTED
+  PRACTICE_STARTED
+  REASSESSMENT_ASSIGNED
+  REASSESSMENT_SUBMITTED
+  GENERATED_ITEM_ADDED
+  RESOURCE_VIEWED
+}
+
+model Student {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  institutionalEmail String    @unique @map("institutional_email") @db.VarChar(254) // stored normalised; CHECK in SQL
+  isActive           Boolean   @default(true) @map("is_active")
+  mustChangePassword Boolean   @default(true) @map("must_change_password")
+  lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  credential       StudentCredential?
+  sessions         StudentSession[]
+  submissions      StudentAttemptSubmission[]
+  attempts         StudentAttempt[]
+  conceptProgress  StudentConceptProgress[]
+  practiceSessions PracticeSession[]
+  reassessments    Reassessment[]
+  generatedItems   GeneratedPracticeItem[]
+  resourceActivity StudentResourceActivity[]
+  activity         StudentActivity[]
+
+  @@map("students")
+}
+
+model StudentCredential {
+  studentId         String    @id @map("student_id") @db.Uuid
+  passwordHash      String    @map("password_hash") // Argon2id PHC string only; CHECK in SQL. Never log.
+  passwordChangedAt DateTime  @default(now()) @map("password_changed_at") @db.Timestamptz(3)
+  failedLoginCount  Int       @default(0) @map("failed_login_count")
+  lockedUntil       DateTime? @map("locked_until") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("student_credentials")
+}
+
+model StudentSession {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  studentId         String               @map("student_id") @db.Uuid
+  tokenHash         String               @unique @map("token_hash") @db.Char(64) // SHA-256 of the cookie token
+  csrfTokenHash     String               @map("csrf_token_hash") @db.Char(64)
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt        DateTime             @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  idleExpiresAt     DateTime             @map("idle_expires_at") @db.Timestamptz(3)
+  absoluteExpiresAt DateTime             @map("absolute_expires_at") @db.Timestamptz(3)
+  revokedAt         DateTime?            @map("revoked_at") @db.Timestamptz(3)
+  revokeReason      SessionRevokeReason? @map("revoke_reason")
+  userAgentHash     String?              @map("user_agent_hash") @db.Char(64)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, revokedAt])
+  @@index([absoluteExpiresAt])
+  @@map("student_sessions")
+}
+
+// Login rate-limit ledger. No FK: keys are HMAC(AUTH_HMAC_SECRET, value), never raw email/IP.
+model LoginAttempt {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  emailKey  String   @map("email_key") @db.Char(64)
+  ipKey     String   @map("ip_key") @db.Char(64)
+  succeeded Boolean
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([emailKey, createdAt])
+  @@index([ipKey, createdAt])
+  @@map("login_attempts")
+}
+
+// Append-only (trigger in SQL).
+model StudentAttemptSubmission {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  studentId         String       @map("student_id") @db.Uuid
+  idempotencyKey    String?      @map("idempotency_key") @db.VarChar(64)
+  requestHash       String       @map("request_hash") @db.Char(64)
+  phase             AttemptPhase
+  reassessmentId    String?      @unique @map("reassessment_id") @db.Uuid
+  practiceSessionId String?      @map("practice_session_id") @db.Uuid
+  baselineId        String       @map("baseline_id") @db.VarChar(64)
+  dataSnapshot      String       @map("data_snapshot") @db.Char(64)
+  submittedAt       DateTime     @default(now()) @map("submitted_at") @db.Timestamptz(3)
+
+  student         Student          @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  reassessment    Reassessment?    @relation(fields: [reassessmentId], references: [id], onDelete: Restrict)
+  practiceSession PracticeSession? @relation(fields: [practiceSessionId], references: [id], onDelete: Restrict)
+  attempts        StudentAttempt[]
+
+  @@unique([studentId, idempotencyKey])
+  @@index([studentId, submittedAt])
+  @@map("student_attempt_submissions")
+}
+
+// Append-only (trigger in SQL). questionKey is the baseline text key "<paperId>#<number>", not an FK.
+model StudentAttempt {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  submissionId    String       @map("submission_id") @db.Uuid
+  studentId       String       @map("student_id") @db.Uuid
+  questionKey     String       @map("question_key") @db.VarChar(128)
+  phase           AttemptPhase
+  fraction        Decimal      @db.Decimal(6, 5)
+  awardedMarks    Decimal      @map("awarded_marks") @db.Decimal(8, 3)
+  maxMarks        Decimal      @map("max_marks") @db.Decimal(8, 3)
+  reportedCorrect Boolean?     @map("reported_correct")
+  response        Json?
+  recordedAt      DateTime     @default(now()) @map("recorded_at") @db.Timestamptz(3)
+
+  submission StudentAttemptSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  student    Student                  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([studentId, recordedAt])
+  @@index([studentId, questionKey])
+  @@index([submissionId])
+  @@map("student_attempts")
+}
+
+// Derived cache, recomputable from attempts (never overwrites them).
+model StudentConceptProgress {
+  studentId            String    @map("student_id") @db.Uuid
+  conceptKey           String    @map("concept_key") @db.VarChar(128)
+  attemptCount         Int       @default(0) @map("attempt_count")
+  practiceAccuracy     Decimal?  @map("practice_accuracy") @db.Decimal(6, 5)
+  reassessmentAccuracy Decimal?  @map("reassessment_accuracy") @db.Decimal(6, 5)
+  status               String    @db.VarChar(32) // engine status string, e.g. foundation-gap
+  isWeak               Boolean   @default(false) @map("is_weak")
+  lastAttemptAt        DateTime? @map("last_attempt_at") @db.Timestamptz(3)
+  dataSnapshot         String    @map("data_snapshot") @db.Char(64)
+  computedAt           DateTime  @default(now()) @map("computed_at") @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, conceptKey])
+  @@map("student_concept_progress")
+}
+
+model PracticeSession {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  studentId       String                @map("student_id") @db.Uuid
+  conceptKey      String                @map("concept_key") @db.VarChar(128)
+  status          PracticeSessionStatus @default(OPEN)
+  diagnosisStatus String?               @map("diagnosis_status") @db.VarChar(32)
+  ladderSize      Int                   @map("ladder_size")
+  includeHoldout  Boolean               @default(false) @map("include_holdout")
+  baselineId      String                @map("baseline_id") @db.VarChar(64)
+  dataSnapshot    String                @map("data_snapshot") @db.Char(64)
+  startedAt       DateTime              @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt         DateTime?             @map("ended_at") @db.Timestamptz(3)
+
+  student     Student                    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  items       PracticeSessionItem[]
+  submissions StudentAttemptSubmission[]
+
+  @@index([studentId, startedAt])
+  @@map("practice_sessions")
+}
+
+// Exactly one of questionKey / generatedItemId is set (CHECK in SQL).
+model PracticeSessionItem {
+  id                String  @id @default(uuid(7)) @db.Uuid
+  practiceSessionId String  @map("practice_session_id") @db.Uuid
+  position          Int
+  questionKey       String? @map("question_key") @db.VarChar(128)
+  generatedItemId   String? @map("generated_item_id") @db.Uuid
+  level             String? @db.VarChar(16)
+
+  practiceSession PracticeSession        @relation(fields: [practiceSessionId], references: [id], onDelete: Cascade)
+  generatedItem   GeneratedPracticeItem? @relation(fields: [generatedItemId], references: [id], onDelete: Restrict)
+
+  @@unique([practiceSessionId, position])
+  @@map("practice_session_items")
+}
+
+// Lifecycle PENDING → COMPLETED → ARCHIVED only; owner and questionKeys immutable (trigger in SQL).
+// At most one non-ARCHIVED row per (studentId, conceptKey): hand-written partial unique index.
+model Reassessment {
+  id                   String               @id @default(uuid(7)) @db.Uuid
+  studentId            String               @map("student_id") @db.Uuid
+  conceptKey           String               @map("concept_key") @db.VarChar(128)
+  status               ReassessmentStatus   @default(PENDING)
+  questionKeys         String[]             @map("question_keys") @db.VarChar(128)
+  includeHoldout       Boolean              @default(false) @map("include_holdout")
+  selectionRule        String               @map("selection_rule") @db.VarChar(32) // e.g. "ladder-v1"
+  baselineId           String               @map("baseline_id") @db.VarChar(64)
+  dataSnapshot         String               @map("data_snapshot") @db.Char(64)
+  supersedesId         String?              @unique @map("supersedes_id") @db.Uuid
+  priorAccuracy        Decimal?             @map("prior_accuracy") @db.Decimal(6, 5)
+  reassessmentAccuracy Decimal?             @map("reassessment_accuracy") @db.Decimal(6, 5)
+  outcome              ReassessmentOutcome?
+  assignedAt           DateTime             @default(now()) @map("assigned_at") @db.Timestamptz(3)
+  completedAt          DateTime?            @map("completed_at") @db.Timestamptz(3)
+  archivedAt           DateTime?            @map("archived_at") @db.Timestamptz(3)
+
+  student      Student                   @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  supersedes   Reassessment?             @relation("ReassessmentChain", fields: [supersedesId], references: [id], onDelete: Restrict)
+  supersededBy Reassessment?             @relation("ReassessmentChain")
+  submission   StudentAttemptSubmission?
+
+  @@index([studentId, conceptKey, assignedAt])
+  @@map("reassessments")
+}
+
+// Append-only (trigger in SQL). The display label is derived from `source`; it is never stored
+// and never accepted from clients.
+model GeneratedPracticeItem {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  studentId    String              @map("student_id") @db.Uuid
+  source       GeneratedItemSource
+  generator    String              @db.VarChar(100)
+  conceptKey   String              @map("concept_key") @db.VarChar(128)
+  itemType     GeneratedItemType   @map("item_type")
+  stem         String
+  options      Json
+  answer       Json
+  explanation  String?
+  grounding    Json
+  dataSnapshot String              @map("data_snapshot") @db.Char(64)
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  student      Student               @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  sessionItems PracticeSessionItem[]
+
+  @@index([studentId, conceptKey])
+  @@map("generated_practice_items")
+}
+
+model StudentResourceActivity {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  studentId   String         @map("student_id") @db.Uuid
+  conceptKey  String         @map("concept_key") @db.VarChar(128)
+  resourceKey String         @map("resource_key") @db.VarChar(128)
+  action      ResourceAction
+  occurredAt  DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([studentId, occurredAt])
+  @@map("student_resource_activity")
+}
+
+// Append-only audit (trigger in SQL). metadata never holds passwords, hashes, tokens or raw email.
+model StudentActivity {
+  id         String              @id @default(uuid(7)) @db.Uuid
+  studentId  String              @map("student_id") @db.Uuid
+  type       StudentActivityType
+  requestId  String?             @map("request_id") @db.VarChar(64)
+  metadata   Json                @default("{}")
+  occurredAt DateTime            @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([studentId, occurredAt])
+  @@map("student_activity")
+}

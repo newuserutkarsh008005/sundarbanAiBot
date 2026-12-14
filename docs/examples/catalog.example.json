@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "subject": {
+    "code": "DBMS",
+    "name": "Database Management Systems",
+    "description": "ILLUSTRATIVE EXAMPLE ONLY — replace with your real syllabus before importing."
+  },
+  "assessmentTypes": [
+    { "code": "QUIZ_1", "name": "Quiz 1", "kind": "QUIZ", "sequence": 1 },
+    { "code": "MIDTERM", "name": "Mid-term Examination", "kind": "MIDTERM" },
+    { "code": "ENDTERM", "name": "End-term Examination", "kind": "ENDTERM" }
+  ],
+  "topics": [
+    {
+      "slug": "relational-model",
+      "name": "Relational Model",
+      "children": [
+        { "slug": "keys", "name": "Keys" },
+        { "slug": "relational-algebra", "name": "Relational Algebra" }
+      ]
+    },
+    {
+      "slug": "normalization",
+      "name": "Normalization",
+      "children": [
+        { "slug": "functional-dependencies", "name": "Functional Dependencies" },
+        { "slug": "normal-forms", "name": "Normal Forms" }
+      ]
+    },
+    { "slug": "sql", "name": "SQL" }
+  ]
+}
