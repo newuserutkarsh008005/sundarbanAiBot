@@ -1,0 +1,12 @@
+
+.git
+node_modules
+**/node_modules
+.venv
+venv
+.env
+.env.*
+!.env.example
+academic-data/
+coverage/
+sundarban-academic-data.b64
